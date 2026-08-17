@@ -1,0 +1,6 @@
+{
+  "name": "AURA-X: Universal AI Knowledge & Studio Engine",
+  "description": "Next-generation multi-domain solver for STEM, Commerce & Code with 3-tier simplification, visual flowchart mapping, prompt-to-video storyboard studio, and AI interview simulator.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
