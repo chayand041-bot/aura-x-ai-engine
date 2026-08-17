@@ -16,6 +16,7 @@ export default function App() {
   const [selectedTemplateId, setSelectedTemplateId] = useState<string | undefined>();
   const [selectedProfileId, setSelectedProfileId] = useState<string | undefined>();
   const [selectedDomain, setSelectedDomain] = useState<SolverDomain>('all');
+  const [customPrompt, setCustomPrompt] = useState<string | undefined>();
 
   // Listen for custom omnibar open events
   useEffect(() => {
@@ -30,6 +31,11 @@ export default function App() {
 
   const handleSelectProblem = (probId: string) => {
     setSelectedProblemId(probId);
+    setActiveModule('solver');
+  };
+
+  const handleSolvePrompt = (promptText: string) => {
+    setCustomPrompt(promptText);
     setActiveModule('solver');
   };
 
@@ -61,6 +67,7 @@ export default function App() {
         onSelectVideoTemplate={handleSelectVideoTemplate}
         onSelectInterviewProfile={handleSelectInterviewProfile}
         onSelectDomain={handleSelectDomain}
+        onSolvePrompt={handleSolvePrompt}
       />
 
       {/* Global Navigation Header */}
@@ -75,7 +82,7 @@ export default function App() {
         <AnimatePresence mode="wait">
           {activeModule === 'solver' && (
             <motion.div
-              key="solver-module"
+              key={`solver-module-${customPrompt || selectedProblemId || 'default'}`}
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -10 }}
@@ -84,6 +91,7 @@ export default function App() {
               <SolverModule
                 initialProblemId={selectedProblemId}
                 initialDomain={selectedDomain}
+                initialCustomPrompt={customPrompt}
               />
             </motion.div>
           )}

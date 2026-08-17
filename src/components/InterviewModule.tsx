@@ -141,122 +141,179 @@ export default function InterviewModule({ initialProfileId }: InterviewModulePro
     }
   };
 
-  // Evaluate user response against STAR method and rubric
-  const handleEvaluateAnswer = () => {
-    if (!userAnswer.trim()) return;
+  // Evaluate user response against STAR method and rubric via Gemini AI
+  const handleEvaluateAnswer = async () => {
+    if (!userAnswer.trim() || isEvaluating) return;
 
     playSound('render');
     setIsEvaluating(true);
 
-    setTimeout(() => {
-      setIsEvaluating(false);
-
-      const textLower = userAnswer.toLowerCase();
-
-      // Detect STAR components
-      const starMet = {
-        situation:
-          textLower.includes('when') ||
-          textLower.includes('at') ||
-          textLower.includes('during') ||
-          textLower.includes('in my previous') ||
-          textLower.includes('faced') ||
-          textLower.includes('scenario') ||
-          textLower.includes('architecture'),
-        task:
-          textLower.includes('goal') ||
-          textLower.includes('needed') ||
-          textLower.includes('had to') ||
-          textLower.includes('objective') ||
-          textLower.includes('requirement') ||
-          textLower.includes('task'),
-        action:
-          textLower.includes('i ') ||
-          textLower.includes('we implemented') ||
-          textLower.includes('architected') ||
-          textLower.includes('designed') ||
-          textLower.includes('developed') ||
-          textLower.includes('deployed') ||
-          textLower.includes('utilized') ||
-          textLower.includes('applied'),
-        result:
-          textLower.includes('reduced') ||
-          textLower.includes('increased') ||
-          textLower.includes('achieved') ||
-          textLower.includes('improved') ||
-          textLower.includes('%') ||
-          textLower.includes('ms') ||
-          textLower.includes('result') ||
-          textLower.includes('sla') ||
-          textLower.includes('success'),
-      };
-
-      // Match keywords
-      const matched = currentQuestion.idealKeywords.filter((kw) =>
-        textLower.includes(kw.toLowerCase())
-      );
-      const missing = currentQuestion.idealKeywords.filter(
-        (kw) => !textLower.includes(kw.toLowerCase())
-      );
-
-      // Count filler words
-      const fillerWords = ['um', 'uh', 'like', 'basically', 'you know', 'sort of', 'actually', 'literally'];
-      let fillerCount = 0;
-      fillerWords.forEach((fw) => {
-        const regex = new RegExp(`\\b${fw}\\b`, 'gi');
-        const matches = textLower.match(regex);
-        if (matches) fillerCount += matches.length;
-      });
-
-      // Compute scores
-      const starScoreCount = Object.values(starMet).filter(Boolean).length;
-      const keywordRatio = matched.length / Math.max(1, currentQuestion.idealKeywords.length);
-      const lengthBonus = Math.min(1, userAnswer.split(' ').length / 45);
-
-      const rawAccuracy = Math.round(keywordRatio * 55 + starScoreCount * 10 + lengthBonus * 15);
-      const accuracyScore = Math.min(98, Math.max(45, rawAccuracy));
-
-      const fillerPenalty = Math.min(25, fillerCount * 4);
-      const confidenceScore = Math.max(50, Math.min(99, Math.round(85 + lengthBonus * 10 - fillerPenalty)));
-
-      const passed = accuracyScore >= 75 && starScoreCount >= 3;
-
-      let feedback = '';
-      if (passed) {
-        feedback = `Outstanding performance! Your answer demonstrated deep mastery with strong architectural keyword precision (${matched.join(', ')}). Your STAR framing clearly articulated the action-to-impact pipeline.`;
-        playSound('success');
-        confetti({
-          particleCount: 80,
-          spread: 70,
-          origin: { y: 0.6 },
-        });
-      } else {
-        feedback = `Solid effort. To achieve an elite FAANG/Tier 1 rating, incorporate missing architectural levers: ${missing.slice(0, 3).join(', ')}. Ensure you explicitly quantify the final business/technical impact (e.g. latency, throughput, or revenue metrics).`;
-        playSound('node');
-      }
-
-      setEvaluationResult({
-        accuracyScore,
-        confidenceScore,
-        starMet,
-        matchedKeywords: matched,
-        missingKeywords: missing,
-        fillerWordsCount: fillerCount,
-        feedback,
-        passed,
-      });
-
-      // Record to history
-      setQuestionHistory((prev) => [
-        ...prev,
-        {
+    try {
+      const res = await fetch('/api/gemini/interview-evaluate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          role: `${activeProfile.roleTitle} (${activeProfile.companyArchetype})`,
           question: currentQuestion.question,
           answer: userAnswer,
-          score: accuracyScore,
+          idealKeywords: currentQuestion.idealKeywords,
+        }),
+      });
+
+      const data = await res.json();
+
+      if (res.ok && data.success && data.data) {
+        const evalData = data.data;
+        const accuracyScore = typeof evalData.accuracyScore === 'number' ? evalData.accuracyScore : 88;
+        const confidenceScore = typeof evalData.confidenceScore === 'number' ? evalData.confidenceScore : 90;
+        const passed = Boolean(evalData.passed);
+
+        if (passed) {
+          playSound('success');
+          confetti({
+            particleCount: 80,
+            spread: 70,
+            origin: { y: 0.6 },
+          });
+        } else {
+          playSound('node');
+        }
+
+        setEvaluationResult({
+          accuracyScore,
+          confidenceScore,
+          starMet: evalData.starMet || { situation: true, task: true, action: true, result: true },
+          matchedKeywords: Array.isArray(evalData.matchedKeywords) ? evalData.matchedKeywords : currentQuestion.idealKeywords.slice(0, 3),
+          missingKeywords: Array.isArray(evalData.missingKeywords) ? evalData.missingKeywords : [],
+          fillerWordsCount: typeof evalData.fillerWordsCount === 'number' ? evalData.fillerWordsCount : 0,
+          feedback: evalData.feedback || 'Candidate demonstrated strong technical grasp and concise architectural execution.',
           passed,
-        },
-      ]);
-    }, 450);
+        });
+
+        // Record to history
+        setQuestionHistory((prev) => [
+          ...prev,
+          {
+            question: currentQuestion.question,
+            answer: userAnswer,
+            score: accuracyScore,
+            passed,
+          },
+        ]);
+        return;
+      }
+    } catch (e) {
+      console.debug('Falling back to local heuristic evaluator:', e);
+    } finally {
+      setIsEvaluating(false);
+    }
+
+    // Heuristic fallback
+    const textLower = userAnswer.toLowerCase();
+
+    // Detect STAR components
+    const starMet = {
+      situation:
+        textLower.includes('when') ||
+        textLower.includes('at') ||
+        textLower.includes('during') ||
+        textLower.includes('in my previous') ||
+        textLower.includes('faced') ||
+        textLower.includes('scenario') ||
+        textLower.includes('architecture'),
+      task:
+        textLower.includes('goal') ||
+        textLower.includes('needed') ||
+        textLower.includes('had to') ||
+        textLower.includes('objective') ||
+        textLower.includes('requirement') ||
+        textLower.includes('task'),
+      action:
+        textLower.includes('i ') ||
+        textLower.includes('we implemented') ||
+        textLower.includes('architected') ||
+        textLower.includes('designed') ||
+        textLower.includes('developed') ||
+        textLower.includes('deployed') ||
+        textLower.includes('utilized') ||
+        textLower.includes('applied'),
+      result:
+        textLower.includes('reduced') ||
+        textLower.includes('increased') ||
+        textLower.includes('achieved') ||
+        textLower.includes('improved') ||
+        textLower.includes('%') ||
+        textLower.includes('ms') ||
+        textLower.includes('result') ||
+        textLower.includes('sla') ||
+        textLower.includes('success'),
+    };
+
+    // Match keywords
+    const matched = currentQuestion.idealKeywords.filter((kw) =>
+      textLower.includes(kw.toLowerCase())
+    );
+    const missing = currentQuestion.idealKeywords.filter(
+      (kw) => !textLower.includes(kw.toLowerCase())
+    );
+
+    // Count filler words
+    const fillerWords = ['um', 'uh', 'like', 'basically', 'you know', 'sort of', 'actually', 'literally'];
+    let fillerCount = 0;
+    fillerWords.forEach((fw) => {
+      const regex = new RegExp(`\\b${fw}\\b`, 'gi');
+      const matches = textLower.match(regex);
+      if (matches) fillerCount += matches.length;
+    });
+
+    // Compute scores
+    const starScoreCount = Object.values(starMet).filter(Boolean).length;
+    const keywordRatio = matched.length / Math.max(1, currentQuestion.idealKeywords.length);
+    const lengthBonus = Math.min(1, userAnswer.split(' ').length / 45);
+
+    const rawAccuracy = Math.round(keywordRatio * 55 + starScoreCount * 10 + lengthBonus * 15);
+    const accuracyScore = Math.min(98, Math.max(45, rawAccuracy));
+
+    const fillerPenalty = Math.min(25, fillerCount * 4);
+    const confidenceScore = Math.max(50, Math.min(99, Math.round(85 + lengthBonus * 10 - fillerPenalty)));
+
+    const passed = accuracyScore >= 75 && starScoreCount >= 3;
+
+    let feedback = '';
+    if (passed) {
+      feedback = `Outstanding performance! Your answer demonstrated deep mastery with strong architectural keyword precision (${matched.join(', ')}). Your STAR framing clearly articulated the action-to-impact pipeline.`;
+      playSound('success');
+      confetti({
+        particleCount: 80,
+        spread: 70,
+        origin: { y: 0.6 },
+      });
+    } else {
+      feedback = `Solid effort. To achieve an elite FAANG/Tier 1 rating, incorporate missing architectural levers: ${missing.slice(0, 3).join(', ')}. Ensure you explicitly quantify the final business/technical impact (e.g. latency, throughput, or revenue metrics).`;
+      playSound('node');
+    }
+
+    setEvaluationResult({
+      accuracyScore,
+      confidenceScore,
+      starMet,
+      matchedKeywords: matched,
+      missingKeywords: missing,
+      fillerWordsCount: fillerCount,
+      feedback,
+      passed,
+    });
+
+    // Record to history
+    setQuestionHistory((prev) => [
+      ...prev,
+      {
+        question: currentQuestion.question,
+        answer: userAnswer,
+        score: accuracyScore,
+        passed,
+      },
+    ]);
   };
 
   // Next Question

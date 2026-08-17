@@ -22,8 +22,11 @@ import {
   Wand2,
   Check,
   ChevronRight,
-  Tv
+  Tv,
+  Send,
+  Loader2
 } from 'lucide-react';
+import confetti from 'canvas-confetti';
 import { StoryboardScene } from '../types';
 import { VIDEO_TEMPLATES, StoryboardTemplate } from '../data/videoTemplates';
 import { playSound } from '../utils/sound';
@@ -44,6 +47,8 @@ export default function StudioModule({ initialTemplateId }: StudioModuleProps) {
   const [playbackTime, setPlaybackTime] = useState<number>(0);
   const [copiedPrompt, setCopiedPrompt] = useState<boolean>(false);
   const [exportedJson, setExportedJson] = useState<string | null>(null);
+  const [aiPrompt, setAiPrompt] = useState<string>('');
+  const [isGeneratingAI, setIsGeneratingAI] = useState<boolean>(false);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const animationFrameRef = useRef<number | null>(null);
@@ -52,6 +57,60 @@ export default function StudioModule({ initialTemplateId }: StudioModuleProps) {
 
   // Calculate total duration
   const totalDuration = scenes.reduce((acc, s) => acc + s.durationSec, 0);
+
+  // Handle AI Storyboard Generation
+  const handleGenerateAIStoryboard = async () => {
+    if (!aiPrompt.trim() || isGeneratingAI) return;
+
+    playSound('warp');
+    setIsGeneratingAI(true);
+
+    try {
+      const res = await fetch('/api/gemini/storyboard', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          prompt: aiPrompt,
+          aspectRatio,
+        }),
+      });
+
+      const data = await res.json();
+
+      if (res.ok && data.success && data.data?.scenes && data.data.scenes.length > 0) {
+        const generatedScenes: StoryboardScene[] = data.data.scenes.map((s: any, idx: number) => ({
+          id: s.id || `ai-scene-${idx + 1}-${Date.now()}`,
+          sceneNumber: idx + 1,
+          title: s.title || `Scene ${idx + 1}: ${aiPrompt.slice(0, 25)}`,
+          promptText: s.promptText || 'Cinematic wide shot with dynamic atmospheric lighting.',
+          cameraAngle: s.cameraAngle || 'Ultra-Wide Establishing',
+          lightingMood: s.lightingMood || 'Cyberpunk Neon Glow',
+          lensType: s.lensType || '35mm Street Prime',
+          durationSec: typeof s.durationSec === 'number' ? s.durationSec : 4.0,
+          voiceoverScript: s.voiceoverScript || 'The sequence builds tension as lighting illuminates the frame.',
+          motionIntensity: typeof s.motionIntensity === 'number' ? s.motionIntensity : 6,
+          transitionType: s.transitionType || 'Cross-Dissolve',
+          visualElements: Array.isArray(s.visualElements) ? s.visualElements : ['Volumetric rays'],
+          canvasPreset: s.canvasPreset || 'cybercore',
+        }));
+
+        setScenes(generatedScenes);
+        setSelectedSceneIndex(0);
+        setIsPlaying(false);
+        setPlaybackTime(0);
+        playSound('success');
+        confetti({
+          particleCount: 65,
+          spread: 60,
+          origin: { y: 0.6 },
+        });
+      }
+    } catch (err) {
+      console.debug('Error generating AI storyboard:', err);
+    } finally {
+      setIsGeneratingAI(false);
+    }
+  };
 
   // Switch template
   const handleSelectTemplate = (tpl: StoryboardTemplate) => {
@@ -384,34 +443,81 @@ export default function StudioModule({ initialTemplateId }: StudioModuleProps) {
   return (
     <div className="space-y-6 pb-12">
       {/* Top Header Card */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-slate-900/60 p-4 sm:p-6 rounded-2xl border border-slate-800 backdrop-blur-md">
-        <div>
-          <div className="flex items-center gap-2 text-xs font-mono font-bold uppercase tracking-wider text-amber-400">
-            <Video className="w-4 h-4" /> Prompt-to-Video & Storyboard Canvas Studio
+      <div className="bg-slate-900/80 p-5 sm:p-7 rounded-2xl border border-slate-800 backdrop-blur-md space-y-4 shadow-2xl">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div>
+            <div className="flex items-center gap-2 text-xs font-mono font-bold uppercase tracking-wider text-amber-400">
+              <Video className="w-4 h-4" /> Prompt-to-Video & Storyboard Canvas Studio
+            </div>
+            <h1 className="text-xl sm:text-2xl font-display font-extrabold text-slate-100 mt-1">
+              Cinematic Storyboard & Multimedia Director
+            </h1>
+            <p className="text-xs sm:text-sm text-slate-400 mt-1 max-w-2xl">
+              Direct high-fidelity multi-scene storyboards with precise camera angles, volumetric lighting moods, synced voiceovers, and Runway/Sora/Luma prompt generation.
+            </p>
           </div>
-          <h1 className="text-xl sm:text-2xl font-display font-extrabold text-slate-100 mt-1">
-            Cinematic Storyboard & Multimedia Director
-          </h1>
-          <p className="text-xs sm:text-sm text-slate-400 mt-1 max-w-2xl">
-            Direct high-fidelity multi-scene storyboards with precise camera angles, volumetric lighting moods, synced voiceovers, and Runway/Sora/Luma prompt generation.
-          </p>
+
+          {/* Template Quick Presets */}
+          <div className="flex items-center gap-2 overflow-x-auto">
+            {VIDEO_TEMPLATES.map((tpl) => (
+              <button
+                key={tpl.id}
+                onClick={() => handleSelectTemplate(tpl)}
+                className={`px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all ${
+                  activeTemplate.id === tpl.id
+                    ? 'bg-amber-500/20 text-amber-200 border border-amber-500/50 shadow-sm'
+                    : 'bg-slate-950 text-slate-400 border border-slate-800 hover:bg-slate-800'
+                }`}
+              >
+                {tpl.name.split(':')[0]}
+              </button>
+            ))}
+          </div>
         </div>
 
-        {/* Template Quick Presets */}
-        <div className="flex items-center gap-2 overflow-x-auto">
-          {VIDEO_TEMPLATES.map((tpl) => (
+        {/* AI Storyboard Prompt Input */}
+        <div className="pt-2 border-t border-slate-800/80 space-y-2">
+          <div className="flex items-center justify-between text-xs">
+            <label className="font-mono font-bold text-amber-300 uppercase flex items-center gap-1.5">
+              <Sparkles className="w-4 h-4 text-amber-400 animate-pulse" />
+              <span>Direct Custom Storyboard with Gemini AI:</span>
+            </label>
+            <span className="text-[11px] font-mono text-slate-500">
+              Multi-Scene Scene Sequencing
+            </span>
+          </div>
+
+          <div className="flex flex-col sm:flex-row items-stretch gap-2.5">
+            <input
+              type="text"
+              value={aiPrompt}
+              onChange={(e) => setAiPrompt(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && aiPrompt.trim()) {
+                  handleGenerateAIStoryboard();
+                }
+              }}
+              placeholder="e.g. A cybernetic ronin standing atop a neo-Tokyo skyscraper in the rain at sunset..."
+              className="flex-1 px-4 py-3 rounded-xl bg-slate-950 border border-amber-500/40 text-xs sm:text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-500/50 shadow-inner"
+            />
             <button
-              key={tpl.id}
-              onClick={() => handleSelectTemplate(tpl)}
-              className={`px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all ${
-                activeTemplate.id === tpl.id
-                  ? 'bg-amber-500/20 text-amber-200 border border-amber-500/50 shadow-sm'
-                  : 'bg-slate-950 text-slate-400 border border-slate-800 hover:bg-slate-800'
-              }`}
+              onClick={handleGenerateAIStoryboard}
+              disabled={!aiPrompt.trim() || isGeneratingAI}
+              className="px-6 py-3 rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 text-slate-950 font-bold text-xs sm:text-sm shadow-lg shadow-amber-500/20 flex items-center justify-center gap-2 transition-all active:scale-95 disabled:opacity-50 shrink-0"
             >
-              {tpl.name.split(':')[0]}
+              {isGeneratingAI ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin text-slate-950" />
+                  <span>Directing Storyboard...</span>
+                </>
+              ) : (
+                <>
+                  <Send className="w-4 h-4 fill-slate-950" />
+                  <span>Generate Storyboard</span>
+                </>
+              )}
             </button>
-          ))}
+          </div>
         </div>
       </div>
 

@@ -45,7 +45,7 @@ export interface ProblemItem {
   title: string;
   domain: SolverDomain;
   category: string;
-  difficulty: 'Beginner' | 'Intermediate' | 'Advanced' | 'Mastery';
+  difficulty: 'Beginner' | 'Intermediate' | 'Advanced' | 'Mastery' | 'Foundational';
   summary: string;
   problemStatement: string;
   formulaDisplay: string;
@@ -71,12 +71,14 @@ export interface ProblemItem {
   };
   flowchart: {
     nodes: FlowchartNode[];
-    edges: FlowchartEdge[];
+    edges?: FlowchartEdge[];
   };
   codeSnippet: {
-    language: 'python' | 'javascript';
+    language: 'python' | 'javascript' | 'typescript';
     code: string;
+    explanation?: string;
   };
+  isAIGenerated?: boolean;
 }
 
 export interface StoryboardScene {

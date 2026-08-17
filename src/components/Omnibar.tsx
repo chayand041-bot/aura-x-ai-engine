@@ -11,7 +11,8 @@ import {
   Sparkles, 
   Calculator,
   Command,
-  X
+  X,
+  Send
 } from 'lucide-react';
 import { AppModule, SolverDomain } from '../types';
 import { SOLVER_PROBLEMS } from '../data/solverProblems';
@@ -28,6 +29,7 @@ interface OmnibarProps {
   onSelectVideoTemplate?: (templateId: string) => void;
   onSelectInterviewProfile?: (profileId: string) => void;
   onSelectDomain?: (domain: SolverDomain) => void;
+  onSolvePrompt?: (prompt: string) => void;
 }
 
 export default function Omnibar({
@@ -39,6 +41,7 @@ export default function Omnibar({
   onSelectVideoTemplate,
   onSelectInterviewProfile,
   onSelectDomain,
+  onSolvePrompt,
 }: OmnibarProps) {
   const [query, setQuery] = useState('');
   const [selectedIndex, setSelectedIndex] = useState(0);
@@ -54,18 +57,18 @@ export default function Omnibar({
 
   // Handle hotkeys
   useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
+    const handleKeyDown = (e: globalThis.KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
         e.preventDefault();
         playSound('warp');
-        if (isOpen) onClose();
-        else {
+        if (isOpen) {
+          onClose();
+        } else {
           // Open
-          const evt = new CustomEvent('open-omnibar');
-          window.dispatchEvent(evt);
+          const event = new CustomEvent('open-omnibar');
+          window.dispatchEvent(event);
         }
-      }
-      if (e.key === 'Escape' && isOpen) {
+      } else if (e.key === 'Escape' && isOpen) {
         onClose();
       }
     };
@@ -73,80 +76,83 @@ export default function Omnibar({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, onClose]);
 
-  // Compute search matches
-  const q = query.toLowerCase().trim();
+  const q = query.trim().toLowerCase();
 
+  // Navigation Items
   const navigationItems = [
     {
       id: 'nav-solver',
       type: 'module',
-      title: 'Science, Commerce & Tech Solver',
-      subtitle: '3-tier explanations (ELI5, Senior Expert, Flowcharts) & simulations',
       module: 'solver' as AppModule,
+      title: 'Multi-Domain Knowledge & Science Solver',
+      subtitle: 'Solve STEM, Quantum, Kinetics, DCF, and Algorithms with 3-tier deep cognitive models',
       icon: Cpu,
-      badge: 'Multi-Domain',
+      badge: 'MODULE',
       color: 'text-cyan-400 border-cyan-500/30 bg-cyan-950/40',
     },
     {
       id: 'nav-studio',
       type: 'module',
-      title: 'Prompt-to-Video & Storyboard Canvas Studio',
-      subtitle: 'Cinematic storyboard builder, camera angles, lighting moods & voiceover sync',
       module: 'studio' as AppModule,
+      title: 'Prompt-to-Video & Storyboard Canvas Studio',
+      subtitle: 'Direct cinematic multi-scene video storyboards with camera angles & lighting presets',
       icon: Video,
-      badge: 'Canvas Studio',
+      badge: 'MODULE',
       color: 'text-amber-400 border-amber-500/30 bg-amber-950/40',
     },
     {
       id: 'nav-interview',
       type: 'module',
-      title: 'Job Experience & AI Interview Simulator',
-      subtitle: 'Real-time FAANG/Quant interview practice, live confidence & STAR scoring',
       module: 'interview' as AppModule,
+      title: 'Job Experience & Technical Interview Simulator',
+      subtitle: 'Practice with FAANG Architect, Quant, and YC Founder with real-time STAR scoring',
       icon: UserCheck,
-      badge: 'Live Copilot',
+      badge: 'MODULE',
       color: 'text-emerald-400 border-emerald-500/30 bg-emerald-950/40',
     },
     {
       id: 'nav-resume',
       type: 'module',
-      title: 'Automated Resume Transformer & ATS Booster',
-      subtitle: 'XYZ formula rewrite, impact quantification & keyword alignment',
       module: 'resume' as AppModule,
+      title: 'Resume & ATS Impact Calibrator',
+      subtitle: 'Transform weak bullet points into high-velocity Google XYZ formula metrics',
       icon: FileText,
-      badge: 'ATS 99+',
+      badge: 'MODULE',
       color: 'text-purple-400 border-purple-500/30 bg-purple-950/40',
     },
   ];
 
-  const problemItems = SOLVER_PROBLEMS.map((p) => ({
-    id: `prob-${p.id}`,
+  // Problem items
+  const problemItems = SOLVER_PROBLEMS.map((prob) => ({
+    id: `prob-${prob.id}`,
     type: 'problem',
-    title: p.title,
-    subtitle: `${p.category} • ${p.difficulty}`,
-    rawItem: p,
+    rawItem: prob,
+    title: prob.title,
+    subtitle: `${prob.category} • ${prob.summary}`,
     icon: Calculator,
-    badge: p.domain.toUpperCase(),
-    color: 'text-sky-400 border-sky-500/30 bg-sky-950/40',
+    badge: prob.domain.toUpperCase(),
+    color: 'text-cyan-300 border-cyan-500/30 bg-cyan-950/40',
   }));
 
-  const videoItems = VIDEO_TEMPLATES.map((v) => ({
-    id: `video-${v.id}`,
+  // Video items
+  const videoItems = VIDEO_TEMPLATES.map((tpl) => ({
+    id: `tpl-${tpl.id}`,
     type: 'video',
-    title: v.name,
-    subtitle: `${v.category} (${v.aspectRatio}) • ${v.scenes.length} Scenes`,
-    rawItem: v,
+    rawItem: tpl,
+    title: tpl.name,
+    subtitle: `${tpl.category} • ${tpl.tagline}`,
     icon: Video,
     badge: 'STORYBOARD',
     color: 'text-amber-400 border-amber-500/30 bg-amber-950/40',
   }));
 
+  // Interview items
   const interviewItems = INTERVIEW_PROFILES.map((prof) => ({
-    id: `interview-${prof.id}`,
+    id: `prof-${prof.id}`,
     type: 'interview',
-    title: `${prof.interviewerAvatar} ${prof.roleTitle}`,
-    subtitle: `${prof.interviewerName} (${prof.interviewerTitle}) • ${prof.difficulty}`,
     rawItem: prof,
+    title: `${prof.roleTitle} (${prof.companyArchetype})`,
+    subtitle: `Interviewer: ${prof.interviewerName} (${prof.interviewerTitle})`,
     icon: UserCheck,
     badge: 'INTERVIEW',
     color: 'text-emerald-400 border-emerald-500/30 bg-emerald-950/40',
@@ -154,7 +160,7 @@ export default function Omnibar({
 
   const allItems = [...navigationItems, ...problemItems, ...videoItems, ...interviewItems];
 
-  const filteredItems = q
+  const matchedItems = q
     ? allItems.filter(
         (item) =>
           item.title.toLowerCase().includes(q) ||
@@ -163,19 +169,37 @@ export default function Omnibar({
       )
     : allItems.slice(0, 8);
 
-  const handleSelect = (item: (typeof allItems)[0]) => {
+  // Dynamic AI prompt action when typing
+  const aiPromptItem = q ? [{
+    id: 'ai-prompt-trigger',
+    type: 'ai-prompt',
+    title: `Solve "${query}" with Gemini AI`,
+    subtitle: 'Send prompt directly to Gemini 3.7 Flash Engine for real-time 3-level solution generation',
+    icon: Sparkles,
+    badge: 'GEMINI AI',
+    color: 'text-cyan-300 border-cyan-500/50 bg-cyan-950/80 ring-1 ring-cyan-500/40',
+  }] : [];
+
+  const filteredItems = [...aiPromptItem, ...matchedItems];
+
+  const handleSelect = (item: (typeof filteredItems)[0]) => {
     playSound('click');
-    if (item.type === 'module') {
+    if (item.type === 'ai-prompt') {
+      onSelectModule('solver');
+      if (onSolvePrompt) {
+        onSolvePrompt(query);
+      }
+    } else if (item.type === 'module') {
       onSelectModule((item as typeof navigationItems[0]).module);
     } else if (item.type === 'problem' && onSelectProblem) {
       onSelectModule('solver');
-      onSelectProblem((item as typeof problemItems[0]).rawItem.id);
+      onSelectProblem((item as any).rawItem.id);
     } else if (item.type === 'video' && onSelectVideoTemplate) {
       onSelectModule('studio');
-      onSelectVideoTemplate((item as typeof videoItems[0]).rawItem.id);
+      onSelectVideoTemplate((item as any).rawItem.id);
     } else if (item.type === 'interview' && onSelectInterviewProfile) {
       onSelectModule('interview');
-      onSelectInterviewProfile((item as typeof interviewItems[0]).rawItem.id);
+      onSelectInterviewProfile((item as any).rawItem.id);
     }
     onClose();
   };
@@ -191,6 +215,10 @@ export default function Omnibar({
       e.preventDefault();
       if (filteredItems[selectedIndex]) {
         handleSelect(filteredItems[selectedIndex]);
+      } else if (query.trim() && onSolvePrompt) {
+        onSelectModule('solver');
+        onSolvePrompt(query);
+        onClose();
       }
     }
   };
@@ -231,76 +259,32 @@ export default function Omnibar({
                 setSelectedIndex(0);
               }}
               onKeyDown={handleKeyDownList}
-              placeholder="Type a command, problem (DCF, Quantum, Dijkstra), video scene, or interview..."
-              className="w-full bg-transparent text-slate-100 placeholder-slate-500 text-base focus:outline-none font-medium"
+              placeholder="Search cards, switch modules, or type any prompt to solve with Gemini AI..."
+              className="flex-1 bg-transparent text-sm sm:text-base text-slate-100 placeholder-slate-500 focus:outline-none"
             />
-            <div className="flex items-center gap-1.5 ml-2">
-              <kbd className="hidden sm:inline-flex items-center px-2 py-0.5 text-xs font-mono text-slate-400 bg-slate-800 border border-slate-700 rounded">
-                ESC
-              </kbd>
+            {query && (
               <button
-                onClick={onClose}
-                className="p-1 rounded-lg text-slate-400 hover:text-slate-200 hover:bg-slate-800/80 transition-colors"
+                onClick={() => setQuery('')}
+                className="p-1 rounded-lg text-slate-400 hover:text-slate-200 hover:bg-slate-800 mr-2"
               >
                 <X className="w-4 h-4" />
               </button>
+            )}
+            <div className="flex items-center gap-1.5 font-mono text-[10px] text-slate-500 border border-slate-700/60 rounded px-2 py-0.5">
+              <span>ESC</span>
             </div>
           </div>
 
-          {/* Quick Filter Tags */}
-          <div className="flex items-center gap-2 px-4 py-2 bg-slate-950/60 border-b border-slate-800/60 overflow-x-auto text-xs text-slate-400">
-            <span className="text-slate-500 shrink-0 font-medium">Quick Jump:</span>
-            <button
-              onClick={() => {
-                playSound('switch');
-                setQuery('solver');
-              }}
-              className="px-2 py-0.5 rounded-full bg-slate-800/70 hover:bg-slate-800 text-cyan-300 border border-slate-700/60 transition-colors shrink-0"
-            >
-              🔬 Science & Tech
-            </button>
-            <button
-              onClick={() => {
-                playSound('switch');
-                setQuery('finance');
-              }}
-              className="px-2 py-0.5 rounded-full bg-slate-800/70 hover:bg-slate-800 text-sky-300 border border-slate-700/60 transition-colors shrink-0"
-            >
-              📈 Commerce & DCF
-            </button>
-            <button
-              onClick={() => {
-                playSound('switch');
-                setQuery('video');
-              }}
-              className="px-2 py-0.5 rounded-full bg-slate-800/70 hover:bg-slate-800 text-amber-300 border border-slate-700/60 transition-colors shrink-0"
-            >
-              🎬 Video Storyboards
-            </button>
-            <button
-              onClick={() => {
-                playSound('switch');
-                setQuery('interview');
-              }}
-              className="px-2 py-0.5 rounded-full bg-slate-800/70 hover:bg-slate-800 text-emerald-300 border border-slate-700/60 transition-colors shrink-0"
-            >
-              🎯 Interview Copilot
-            </button>
-          </div>
-
-          {/* Results List */}
-          <div className="max-h-[380px] overflow-y-auto p-2 divide-y divide-slate-800/40">
+          {/* List Items */}
+          <div className="max-h-[420px] overflow-y-auto p-2.5 space-y-1.5 scrollbar-thin scrollbar-thumb-slate-700">
             {filteredItems.length === 0 ? (
-              <div className="py-12 text-center text-slate-400">
-                <p className="text-sm">No exact command matches found for "{query}"</p>
-                <p className="text-xs text-slate-500 mt-1">
-                  Try searching for 'DCF', 'Quantum', 'Arrhenius', 'Storyboards', 'FAANG', or 'Resume'
-                </p>
+              <div className="py-10 text-center text-slate-500 text-xs">
+                No matching presets found. Type a prompt and press Enter to solve with Gemini AI!
               </div>
             ) : (
               filteredItems.map((item, idx) => {
-                const Icon = item.icon;
                 const isSelected = idx === selectedIndex;
+                const Icon = item.icon;
                 return (
                   <div
                     key={item.id}
@@ -308,30 +292,33 @@ export default function Omnibar({
                     onMouseEnter={() => setSelectedIndex(idx)}
                     className={`flex items-center justify-between p-3 rounded-xl cursor-pointer transition-all ${
                       isSelected
-                        ? 'bg-gradient-to-r from-cyan-950/60 via-slate-800 to-slate-800/80 border border-cyan-500/40 text-slate-100 shadow-md'
-                        : 'text-slate-300 hover:bg-slate-800/40 border border-transparent'
+                        ? 'bg-slate-800/90 text-slate-100 shadow-md ring-1 ring-cyan-500/40'
+                        : 'bg-transparent text-slate-400 hover:bg-slate-800/40 hover:text-slate-200'
                     }`}
                   >
                     <div className="flex items-center gap-3 min-w-0">
-                      <div className={`p-2 rounded-lg border shrink-0 ${item.color}`}>
+                      <div className={`flex items-center justify-center w-8 h-8 rounded-lg border shrink-0 ${item.color}`}>
                         <Icon className="w-4 h-4" />
                       </div>
                       <div className="min-w-0">
                         <div className="flex items-center gap-2">
-                          <span className="font-semibold text-sm truncate">{item.title}</span>
-                          <span className="px-1.5 py-0.5 text-[10px] uppercase font-mono font-medium rounded bg-slate-800 text-slate-400 border border-slate-700/50">
+                          <h4 className="font-semibold text-xs sm:text-sm text-slate-200 truncate">{item.title}</h4>
+                          <span className={`px-1.5 py-0.2 rounded text-[9px] font-mono font-bold uppercase shrink-0 border ${
+                            item.badge === 'GEMINI AI' ? 'bg-cyan-950 text-cyan-300 border-cyan-500' : 'bg-slate-800 text-slate-400 border-slate-700'
+                          }`}>
                             {item.badge}
                           </span>
                         </div>
-                        <p className="text-xs text-slate-400 truncate mt-0.5">{item.subtitle}</p>
+                        <p className="text-[11px] text-slate-500 truncate mt-0.5">{item.subtitle}</p>
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-2 ml-4 shrink-0">
+                    <div className="flex items-center gap-2 shrink-0 ml-2">
                       {isSelected && (
-                        <span className="flex items-center text-xs text-cyan-400 font-medium">
-                          Execute <ArrowRight className="w-3.5 h-3.5 ml-1" />
-                        </span>
+                        <div className="flex items-center gap-1 text-[10px] font-mono text-cyan-400">
+                          <span>SELECT</span>
+                          <ArrowRight className="w-3 h-3" />
+                        </div>
                       )}
                     </div>
                   </div>
@@ -340,18 +327,16 @@ export default function Omnibar({
             )}
           </div>
 
-          {/* Footer Bar */}
-          <div className="flex items-center justify-between px-4 py-2.5 bg-slate-950/80 border-t border-slate-800/80 text-[11px] text-slate-500">
+          {/* Bottom Footer Info */}
+          <div className="flex items-center justify-between px-4 py-2.5 bg-slate-950/80 border-t border-slate-800 text-[11px] text-slate-500 font-mono">
             <div className="flex items-center gap-3">
-              <span className="flex items-center gap-1">
-                <kbd className="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700 text-slate-300 font-mono">↑↓</kbd> Navigate
-              </span>
-              <span className="flex items-center gap-1">
-                <kbd className="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700 text-slate-300 font-mono">↵</kbd> Select
-              </span>
+              <span>↑↓ to navigate</span>
+              <span>•</span>
+              <span>↵ to execute / solve</span>
             </div>
-            <div className="flex items-center gap-1.5 text-cyan-400/80 font-mono">
-              <Sparkles className="w-3 h-3 text-cyan-400" /> AURA-X Omnibar Engine
+            <div className="flex items-center gap-1.5 text-cyan-400">
+              <Sparkles className="w-3 h-3" />
+              <span>Gemini AI Connected</span>
             </div>
           </div>
         </motion.div>
